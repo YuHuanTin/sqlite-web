@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { displayValue, isBlob } from '../api'
+import { useColumnWidths } from '../columns'
 import { hexPreview } from '../hex'
 import { useCellSelection } from '../selection'
-import { columnWidths, useVirtualRows } from '../virtual'
+import { useVirtualRows } from '../virtual'
 import type { CellValue, Row } from '../types'
 import CellEditor from './CellEditor.vue'
 
@@ -32,7 +33,13 @@ const cells = computed(() =>
   props.rows.map((row) => props.columns.map((c) => ({ text: cellText(row[c]), cls: cellClass(row[c]) }))),
 )
 
-const widths = computed(() => columnWidths(props.columns, cells.value.map((row) => row.map((c) => c.text))))
+const {
+  widths, totalWidth, menu: columnMenu, resizing, startResize, fitColumn,
+  openMenu, closeMenu, fitMenuColumn, defaultMenuColumn, compressAllColumns, fitAllColumns,
+} = useColumnWidths({
+  columns: () => props.columns,
+  cells: () => cells.value,
+})
 
 const scroller = ref<HTMLElement | null>(null)
 const { first, visible, padTop, padBottom, onScroll } = useVirtualRows(scroller, () => props.rows)
@@ -49,6 +56,21 @@ const { picked, copied, isPicked, onCellDown, onCellOver, clearSelection } = use
   rows: () => props.rows,
   text: cellText,
   enabled: () => viewing.value === null,
+  scroller: () => scroller.value,
+})
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') closeMenu()
+}
+
+onMounted(() => {
+  window.addEventListener('click', closeMenu)
+  window.addEventListener('keydown', onKeydown)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('click', closeMenu)
+  window.removeEventListener('keydown', onKeydown)
 })
 </script>
 
@@ -61,13 +83,28 @@ const { picked, copied, isPicked, onCellDown, onCellOver, clearSelection } = use
     </div>
 
     <div ref="scroller" class="grid-wrap" @scroll.passive="onScroll" @click.self="clearSelection">
-      <table class="grid fixed">
+      <table class="grid fixed" :style="{ width: totalWidth + 'px' }">
         <colgroup>
           <col v-for="(c, i) in columns" :key="c" :style="{ width: widths[i] }" />
         </colgroup>
         <thead>
           <tr>
-            <th v-for="c in columns" :key="c" class="nosort">{{ c }}</th>
+            <th
+              v-for="c in columns"
+              :key="c"
+              class="nosort"
+              @contextmenu.prevent="openMenu(c, $event)"
+            >
+              {{ c }}
+              <span
+                class="col-resize"
+                :class="{ active: resizing === c }"
+                title="Drag to resize · double-click to fit text"
+                @pointerdown.stop="startResize(c, $event)"
+                @click.stop
+                @dblclick.stop="fitColumn(c)"
+              ></span>
+            </th>
           </tr>
         </thead>
         <tbody>
@@ -78,6 +115,8 @@ const { picked, copied, isPicked, onCellDown, onCellOver, clearSelection } = use
             <td
               v-for="(c, ci) in columns"
               :key="c"
+              :data-row="item.index"
+              :data-col="ci"
               :class="[item.cells[ci].cls, { picked: isPicked(item.index, ci) }]"
               :title="item.cells[ci].text + '  (double-click)'"
               @mousedown="onCellDown(item.index, ci, $event)"
@@ -95,6 +134,18 @@ const { picked, copied, isPicked, onCellDown, onCellOver, clearSelection } = use
           </tr>
         </tbody>
       </table>
+    </div>
+
+    <div
+      v-if="columnMenu"
+      class="menu"
+      :style="{ left: columnMenu.x + 'px', top: columnMenu.y + 'px' }"
+    >
+      <button @click="fitMenuColumn">Reset width to fit text</button>
+      <button @click="defaultMenuColumn">Default width</button>
+      <hr />
+      <button @click="compressAllColumns">Compress all columns</button>
+      <button @click="fitAllColumns">Fit all columns</button>
     </div>
 
     <CellEditor

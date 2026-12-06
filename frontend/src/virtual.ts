@@ -55,15 +55,3 @@ export function useVirtualRows<T>(scroller: Ref<HTMLElement | null>, rows: () =>
 
   return { first, visible, padTop, padBottom, onScroll }
 }
-
-// Widths are counted rather than measured: with table-layout: fixed the browser
-// lays the grid out once instead of fitting every cell to its content.
-export function columnWidths(columns: string[], rows: string[][]): string[] {
-  const longest = columns.map((name) => name.length)
-  for (const row of rows) {
-    for (let at = 0; at < row.length; at++) {
-      if (row[at].length > longest[at]) longest[at] = row[at].length
-    }
-  }
-  return longest.map((size) => `${Math.min(Math.max(size, 6), 40)}ch`)
-}

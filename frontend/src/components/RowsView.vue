@@ -1,13 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, reactive, ref } from 'vue'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 import { api, displayValue, isBlob } from '../api'
+import { useColumnWidths } from '../columns'
 import { confirmAction } from '../dialog'
 import { hexPreview } from '../hex'
 import { useCellSelection } from '../selection'
 import { selectUsing } from '../sql'
 import { errorText, openSql, state } from '../store'
 import type { CellValue, ColumnInfo, Row, RowWithKey, RowsPayload, SchemaPayload } from '../types'
-import { columnWidths, useVirtualRows } from '../virtual'
+import { useVirtualRows } from '../virtual'
 import CellEditor from './CellEditor.vue'
 import RowEditor from './RowEditor.vue'
 
@@ -44,10 +45,12 @@ const {
   rows: () => rows.value,
   text: cellText,
   enabled: () => viewing.value === null && editing.value === null,
+  scroller: () => scroller.value,
 })
 
 function onCellMenu(row: number, col: number, event: MouseEvent): void {
   if (!canEditRows.value) return
+  closeColumnMenu()
   if (!isPicked(row, col)) selectCell(row, col)
   recordMenu.value = {
     x: Math.min(event.clientX, window.innerWidth - 170),
@@ -57,8 +60,18 @@ function onCellMenu(row: number, col: number, event: MouseEvent): void {
   }
 }
 
+function onHeaderMenu(name: string, event: MouseEvent): void {
+  closeRecordMenu()
+  openColumnMenu(name, event)
+}
+
 function closeRecordMenu(): void {
   recordMenu.value = null
+}
+
+function closeMenus(): void {
+  closeRecordMenu()
+  closeColumnMenu()
 }
 
 function usingThisSelect(): void {
@@ -89,7 +102,7 @@ function openCell(row: RowWithKey, rowIndex: number, column: string): void {
 }
 
 function onKeydown(event: KeyboardEvent): void {
-  if (event.key === 'Escape') closeRecordMenu()
+  if (event.key === 'Escape') closeMenus()
 }
 
 const canWrite = computed(() => !state.readonly)
@@ -144,6 +157,12 @@ const columnInfo = computed<Record<string, ColumnInfo>>(() => {
   return map
 })
 
+// 接口对文本字段用 LIKE，其它类型用等值；这里决定过滤框提示显示 like 还是 =。
+function filterHint(name: string): string {
+  const type = (columnInfo.value[name]?.type ?? '').toUpperCase()
+  return /TEXT|CHAR/.test(type) ? 'like' : '='
+}
+
 function toggleOrder(name: string): void {
   const descending = '-' + name
   if (order.value === name) order.value = descending
@@ -176,6 +195,28 @@ function onLimitChange(event: Event): void {
 function setLimit(value: number): void {
   limit.value = value
   offset.value = 0
+  load()
+}
+
+const pageInput = ref('1')
+const totalPages = computed(() => {
+  const count = state.tables.find((table) => table.name === props.table)?.count
+  return count === null || count === undefined ? null : Math.max(1, Math.ceil(count / limit.value))
+})
+
+watch([offset, limit], () => {
+  pageInput.value = String(Math.floor(offset.value / limit.value) + 1)
+})
+
+function gotoPage(): void {
+  let page = Math.floor(Number(pageInput.value))
+  if (!Number.isFinite(page) || page < 1) page = 1
+  if (totalPages.value !== null) page = Math.min(page, totalPages.value)
+
+  const target = (page - 1) * limit.value
+  pageInput.value = String(page)
+  if (target === offset.value) return
+  offset.value = target
   load()
 }
 
@@ -216,7 +257,14 @@ const cells = computed(() =>
   rows.value.map((row) => columns.value.map((c) => ({ text: cellText(row[c]), cls: cellClass(row[c]) }))),
 )
 
-const widths = computed(() => columnWidths(columns.value, cells.value.map((row) => row.map((c) => c.text))))
+const {
+  widths, totalWidth, menu: columnMenu, resizing, startResize, fitColumn,
+  openMenu: openColumnMenu, closeMenu: closeColumnMenu,
+  fitMenuColumn, defaultMenuColumn, compressAllColumns, fitAllColumns,
+} = useColumnWidths({
+  columns: () => columns.value,
+  cells: () => cells.value,
+})
 
 const scroller = ref<HTMLElement | null>(null)
 const { first, visible, padTop, padBottom, onScroll } = useVirtualRows(scroller, () => rows.value)
@@ -281,12 +329,12 @@ const hasActiveFilters = computed(() => Object.keys(activeFilters()).length > 0)
 
 onMounted(() => {
   load()
-  window.addEventListener('click', closeRecordMenu)
+  window.addEventListener('click', closeMenus)
   window.addEventListener('keydown', onKeydown)
 })
 
 onUnmounted(() => {
-  window.removeEventListener('click', closeRecordMenu)
+  window.removeEventListener('click', closeMenus)
   window.removeEventListener('keydown', onKeydown)
 })
 
@@ -312,6 +360,19 @@ defineExpose({ load })
 
       <button class="btn" :disabled="offset === 0 || loading" @click="prevPage">Previous</button>
       <button class="btn" :disabled="!hasNext || loading" @click="nextPage">Next</button>
+      <label style="color: var(--muted); font-size: 12px">
+        page
+        <input
+          v-model="pageInput"
+          class="input page-input"
+          type="number"
+          min="1"
+          :max="totalPages ?? undefined"
+          @keyup.enter="gotoPage"
+          @change="gotoPage"
+        />
+        <span v-if="totalPages !== null">/ {{ totalPages }}</span>
+      </label>
       <span style="color: var(--muted); font-size: 12px">
         rows {{ offset + 1 }}&ndash;{{ offset + rows.length }}
       </span>
@@ -330,7 +391,7 @@ defineExpose({ load })
     </div>
 
     <div ref="scroller" class="grid-wrap" @scroll.passive="onScroll" @click.self="clearSelection">
-      <table class="grid fixed">
+      <table class="grid fixed" :style="{ width: totalWidth + 'px' }">
         <colgroup>
           <col v-for="(name, i) in columns" :key="name" :style="{ width: widths[i] }" />
         </colgroup>
@@ -340,18 +401,28 @@ defineExpose({ load })
               v-for="name in columns"
               :key="name"
               @click="toggleOrder(name)"
+              @contextmenu.prevent="onHeaderMenu(name, $event)"
               :title="columnInfo[name] ? columnInfo[name].full_type ?? '' : ''"
             >
               <span v-if="columnInfo[name]?.primary_key" class="pk">{{ name }}</span>
               <template v-else>{{ name }}</template>
               <span class="sort-mark">{{ sortMark(name) }}</span>
+              <span
+                class="col-resize"
+                :class="{ active: resizing === name }"
+                title="Drag to resize · double-click to fit text"
+                @pointerdown.stop="startResize(name, $event)"
+                @click.stop
+                @dblclick.stop="fitColumn(name)"
+              ></span>
             </th>
           </tr>
           <tr class="filter-row">
             <th v-for="name in columns" :key="name">
               <input
                 v-model="filters[name]"
-                placeholder="="
+                :placeholder="filterHint(name)"
+                :title="filterHint(name) === 'like' ? 'LIKE %value%' : '= value'"
                 @keyup.enter="applyFilters"
                 @change="applyFilters"
               />
@@ -366,6 +437,8 @@ defineExpose({ load })
             <td
               v-for="(name, ci) in columns"
               :key="name"
+              :data-row="item.index"
+              :data-col="ci"
               :class="[item.cells[ci].cls, { picked: isPicked(item.index, ci) }]"
               :title="item.cells[ci].text + '  (double-click)'"
               @mousedown="onCellDown(item.index, ci, $event)"
@@ -400,6 +473,18 @@ defineExpose({ load })
       <button class="danger" @click="deletePicked">
         Del Record<template v-if="pickedWhole"> ({{ pickedRows.length }})</template>
       </button>
+    </div>
+
+    <div
+      v-if="columnMenu"
+      class="menu"
+      :style="{ left: columnMenu.x + 'px', top: columnMenu.y + 'px' }"
+    >
+      <button @click="fitMenuColumn">Reset width to fit text</button>
+      <button @click="defaultMenuColumn">Default width</button>
+      <hr />
+      <button @click="compressAllColumns">Compress all columns</button>
+      <button @click="fitAllColumns">Fit all columns</button>
     </div>
 
     <CellEditor

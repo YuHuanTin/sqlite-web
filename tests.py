@@ -1133,6 +1133,17 @@ class TestRows(ApiTestCase):
         _, data = self.get_json('/api/users/rows/?username=mickey')
         self.assertEqual([r['id'] for r in data['rows']], [2])
 
+    def test_text_filters_are_like_searches(self):
+        _, data = self.get_json('/api/users/rows/?username=ick')
+        self.assertEqual([r['username'] for r in data['rows']], ['mickey'])
+        _, data = self.get_json('/api/users/rows/?username=MICKEY')
+        self.assertEqual([r['username'] for r in data['rows']], ['mickey'])
+
+    def test_text_filters_keep_like_wildcards(self):
+        # e%e 在 huey/mickey/zaizee 中只匹配 zaizee。
+        _, data = self.get_json('/api/users/rows/?username=e%25e')
+        self.assertEqual([r['username'] for r in data['rows']], ['zaizee'])
+
     def test_ordering(self):
         _, data = self.get_json('/api/users/rows/?order=-id')
         self.assertEqual([r['id'] for r in data['rows']], [3, 2, 1])

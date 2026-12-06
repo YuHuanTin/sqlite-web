@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { api, displayValue, inputValue, isBlob } from '../api'
+import { useBackdropDismiss } from '../backdrop'
 import {
   applyAsciiEdit, asciiLines, bytesToBase64, caretAfterDigits, countDigits,
   formatHex, hexDump, hexLines, parseHex,
@@ -22,6 +23,8 @@ const emit = defineEmits<{
   close: []
   saved: []
 }>()
+
+const backdrop = useBackdropDismiss(() => emit('close'))
 
 const blob = computed(() => isBlob(props.value))
 const editable = computed(() => props.canWrite && props.rowKey !== null)
@@ -142,7 +145,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="backdrop" @click.self="emit('close')" @keydown="onKeydown">
+  <div class="backdrop" @mousedown="backdrop.onMousedown" @click="backdrop.onClick" @keydown="onKeydown">
     <div class="modal" :class="{ wide: blob }">
       <div class="modal-head">
         <span>{{ editable ? 'Edit cell' : 'Cell' }}</span>

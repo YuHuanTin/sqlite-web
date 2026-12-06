@@ -199,6 +199,8 @@ a { color: var(--accent); }
   flex-wrap: wrap;
 }
 
+.page-input { width: 64px; padding: 3px 6px; font-size: 12px; }
+
 .content { flex: 1; overflow: auto; padding: 14px; }
 
 .content.fill {
@@ -366,10 +368,37 @@ table.grid .pk { font-weight: 600; }
    row has to be the number virtual.ts counts with, the widths come from the
    colgroup rather than from the cells that happen to be drawn, and the spacer
    rows that stand in for the rest are invisible. */
-table.grid.fixed { table-layout: fixed; }
+/* 行内宽度是各列宽之和；min-width 让窄表格仍填满面板。 */
+table.grid.fixed { table-layout: fixed; min-width: 100%; }
+/* 列宽现在由 colgroup 决定，"fit text" 可能超过 380px，省略号应跟随实际列宽。 */
+table.grid.fixed th, table.grid.fixed td { max-width: none; }
 table.grid.fixed tbody td { height: 28px; line-height: 20px; }
 table.grid.fixed tbody tr.spacer td { padding: 0; border: none; }
 table.grid.fixed tbody tr.spacer:hover { background: none; }
+
+/* 拖拽把手放在表头单元格内部（单元格会裁剪溢出），高度只占本行，不遮挡下方过滤框。 */
+.col-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 7px;
+  cursor: col-resize;
+  touch-action: none;
+}
+.col-resize::after {
+  content: '';
+  position: absolute;
+  top: 5px;
+  bottom: 5px;
+  right: 0;
+  width: 2px;
+  background: transparent;
+}
+.col-resize:hover::after,
+.col-resize.active::after { background: var(--accent); }
+body.col-resizing,
+body.col-resizing * { cursor: col-resize !important; user-select: none !important; }
 
 /* A long result scrolls in place instead of pushing the page down: the header
    stays put, and the grid above it stays reachable. */

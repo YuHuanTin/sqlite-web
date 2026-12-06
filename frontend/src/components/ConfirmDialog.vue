@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { nextTick, ref, watch } from 'vue'
+import { useBackdropDismiss } from '../backdrop'
 import { cancelDialog, confirmDialog, dialog } from '../dialog'
 
 const answer = ref<HTMLButtonElement | null>(null)
+const backdrop = useBackdropDismiss(cancelDialog)
 
 watch(
   () => dialog.open,
@@ -32,7 +34,8 @@ function onKeydown(event: KeyboardEvent): void {
   <div
     v-if="dialog.open"
     class="backdrop"
-    @click.self="cancelDialog"
+    @mousedown="backdrop.onMousedown"
+    @click="backdrop.onClick"
     @keydown="onKeydown"
   >
     <div class="modal" role="alertdialog" aria-modal="true">

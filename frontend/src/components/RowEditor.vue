@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { api, displayValue, inputValue, isBlob } from '../api'
+import { useBackdropDismiss } from '../backdrop'
 import { errorText, state } from '../store'
 import type { ColumnInfo, Row, RowPayload, SchemaPayload } from '../types'
 
@@ -22,6 +23,8 @@ const emit = defineEmits<{
   close: []
   saved: []
 }>()
+
+const backdrop = useBackdropDismiss(() => emit('close'))
 
 interface Field {
   name: string
@@ -120,7 +123,7 @@ function onKeydown(event: KeyboardEvent): void {
 </script>
 
 <template>
-  <div class="backdrop" @click.self="emit('close')" @keydown="onKeydown">
+  <div class="backdrop" @mousedown="backdrop.onMousedown" @click="backdrop.onClick" @keydown="onKeydown">
     <div class="modal">
       <div class="modal-head">
         <span>{{ isEdit ? 'Edit row' : 'Insert row' }}</span>

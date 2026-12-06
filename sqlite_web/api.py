@@ -18,6 +18,7 @@ from peewee import BlobField
 from peewee import CompositeKey
 from peewee import DatabaseError
 from peewee import IntegerField
+from peewee import TextField
 
 from sqlite_web import sqlite_web as sw
 from sqlite_web.executor import _enc, Result, split_statements, wrap
@@ -38,8 +39,9 @@ ENDPOINTS = (
     ('GET', '/api/tables/', 'Tables and views in the active database.'),
     ('GET', '/api/<table>/schema/', 'Columns, indexes, triggers, foreign keys.'),
     ('GET', '/api/<table>/rows/', 'Paginated rows. Filters are bare query '
-     'parameters, e.g. ?username=huey. Control knobs: limit, offset, order, '
-     'dataset.'),
+     'parameters, e.g. ?username=huey. Text columns match with LIKE (substring, '
+     'so % and _ are wildcards); all other columns match with equality. Control '
+     'knobs: limit, offset, order, dataset.'),
     ('GET', '/api/<table>/rows/<key>/', 'A single row, addressed by its key.'),
     ('POST', '/api/<table>/rows/', 'Insert {"rows": [...]} or a bare {..}.'),
     ('PATCH', '/api/<table>/rows/<key>/', 'Update the given columns of one row.'),
@@ -382,7 +384,12 @@ def api_rows(table):
         field = _field(model, name)
         if field is None:
             raise ApiError(f'Unknown column: {name!r}', 400, columns=sorted(model._meta.columns))
-        query = query.where(field == raw)
+        # 文本过滤是搜索而非精确键值：值两端加 % 用 LIKE 匹配子串，值里的 % 和 _ 仍作为
+        # 通配符；Peewee 的 SQLite 驱动把 like() 映射成 GLOB，只有 ilike() 生成 LIKE。
+        if isinstance(field, TextField):
+            query = query.where(field.ilike(f'%{raw}%'))
+        else:
+            query = query.where(field == raw)
 
     order = request.args.get('order')
     if order:
