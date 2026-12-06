@@ -155,6 +155,9 @@ const deleteScope = computed<{ table: string; keys: string[] } | null>(() => {
 
 const canDelete = computed(() => Boolean(deleteScope.value) && !busy.value && !state.readonly)
 
+// 每批 50 个 key，1000 条记录只需 20 次请求。
+const DELETE_BATCH = 50
+
 async function deleteFound(): Promise<void> {
   const scope = deleteScope.value
   if (!scope) return
@@ -173,8 +176,12 @@ async function deleteFound(): Promise<void> {
   notice.value = null
   try {
     let removed = 0
-    for (const key of scope.keys) {
-      const done = await api.remove(state.dataset, scope.table, key)
+    for (let at = 0; at < scope.keys.length; at += DELETE_BATCH) {
+      const done = await api.removeMany(
+        state.dataset,
+        scope.table,
+        scope.keys.slice(at, at + DELETE_BATCH),
+      )
       removed += done.deleted
     }
     await run(offset.value, ranSql.value)

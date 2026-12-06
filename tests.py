@@ -1393,6 +1393,25 @@ class TestDelete(ApiTestCase):
         status, _ = self.delete_json('/api/users/rows/!!!!/')
         self.assertEqual(status, 400)
 
+    def test_delete_many(self):
+        _, listing = self.get_json('/api/users/rows/?order=id')
+        keys = [row['_key'] for row in listing['rows'][:2]]
+        status, data = self.post_json('/api/users/rows/delete/', {'keys': keys})
+        self.assertEqual(status, 200)
+        self.assertEqual(data['deleted'], 2)
+        self.assertEqual(self.dbrows('SELECT username FROM users ORDER BY id'), [('zaizee',)])
+
+    def test_delete_many_with_a_malformed_key_deletes_nothing(self):
+        status, _ = self.post_json('/api/users/rows/delete/',
+                                   {'keys': [sw.key_encode([1]), '!!!!']})
+        self.assertEqual(status, 400)
+        self.assertEqual(self.dbrows('SELECT count(*) FROM users')[0][0], 3)
+
+    def test_delete_many_at_a_table_without_a_key_is_refused(self):
+        status, _ = self.post_json('/api/nopk/rows/delete/',
+                                   {'keys': [sw.key_encode([1])]})
+        self.assertEqual(status, 400)
+
 
 class TestQuery(ApiTestCase):
     def test_select(self):

@@ -131,6 +131,12 @@ export const api = {
       { method: 'DELETE', dataset },
     ),
 
+  removeMany: (dataset: string | null, table: string, keys: string[]) =>
+    request<DeletePayload>(
+      `/${encodeURIComponent(table)}/rows/delete/`,
+      { method: 'POST', dataset, body: { keys } },
+    ),
+
   query: (
     dataset: string | null,
     sql: string,

@@ -9,8 +9,10 @@ name, so ``"user id"`` becomes ``user_id``. ``GET /api/<table>/schema`` reports
 both so a client can see the mapping.
 """
 import base64
+import operator
 import os
 import re
+from functools import reduce
 
 from flask import Blueprint, current_app, jsonify, request
 
@@ -46,6 +48,7 @@ ENDPOINTS = (
     ('POST', '/api/<table>/rows/', 'Insert {"rows": [...]} or a bare {..}.'),
     ('PATCH', '/api/<table>/rows/<key>/', 'Update the given columns of one row.'),
     ('DELETE', '/api/<table>/rows/<key>/', 'Delete one row.'),
+    ('POST', '/api/<table>/rows/delete/', 'Delete many rows by key: {"keys": [...]}.'),
     ('POST', '/api/query/', 'Run one statement: {"sql": ..., "params": ...}.'),
     ('POST', '/api/script/', 'Run a multi-statement script: {"sql": ...}.'),
 )
@@ -531,6 +534,37 @@ def api_delete(table, token):
     try:
         with dataset.transaction():
             count = model.delete().where(expr).execute()
+    except Exception as exc:
+        raise ApiError(f'Delete failed: {exc}', 400)
+
+    return jsonify({'deleted': count})
+
+
+@bp.post('/<table>/rows/delete/')
+def api_delete_many(table):
+    dataset, model = _table(table)
+    _writable(dataset)
+    _addressable(dataset, table)
+
+    data = _body()
+    keys = data.get('keys') if isinstance(data, dict) else None
+    if not isinstance(keys, list) or not keys:
+        raise ApiError('Expected {"keys": [...]} with at least one row key.')
+    if len(keys) > MAX_LIMIT:
+        raise ApiError(f'Too many row keys in one request (max {MAX_LIMIT}).')
+
+    expressions = []
+    for index, token in enumerate(keys):
+        if not isinstance(token, str):
+            raise ApiError(f'Row key {index} is not a string.')
+        try:
+            expressions.append(sw.decode_pk(model, token))
+        except Exception:
+            raise ApiError(f'Row key {index} is malformed.')
+
+    try:
+        with dataset.transaction():
+            count = model.delete().where(reduce(operator.or_, expressions)).execute()
     except Exception as exc:
         raise ApiError(f'Delete failed: {exc}', 400)
 
