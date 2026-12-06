@@ -360,8 +360,8 @@ defineExpose({ load })
 
       <button class="btn" :disabled="offset === 0 || loading" @click="prevPage">Previous</button>
       <button class="btn" :disabled="!hasNext || loading" @click="nextPage">Next</button>
-      <label style="color: var(--muted); font-size: 12px">
-        page
+      <label class="page-control">
+        <span>page</span>
         <input
           v-model="pageInput"
           class="input page-input"

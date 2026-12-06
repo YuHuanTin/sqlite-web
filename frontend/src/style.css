@@ -199,7 +199,33 @@ a { color: var(--accent); }
   flex-wrap: wrap;
 }
 
-.page-input { width: 64px; padding: 3px 6px; font-size: 12px; }
+.page-control {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.page-input {
+  width: 58px;
+  padding: 3px 4px;
+  font-size: 12px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* 数字输入框的原生上下箭头在紧凑的页码控件里很丑，隐藏掉。 */
+.page-input::-webkit-inner-spin-button,
+.page-input::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
 
 .content { flex: 1; overflow: auto; padding: 14px; }
 
