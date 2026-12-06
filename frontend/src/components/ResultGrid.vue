@@ -35,7 +35,7 @@ const cells = computed(() =>
 
 const {
   widths, totalWidth, menu: columnMenu, resizing, startResize, fitColumn,
-  openMenu, closeMenu, fitMenuColumn, defaultMenuColumn, compressAllColumns, fitAllColumns,
+  openMenu, closeMenu, fitMenuColumn, defaultMenuColumn, copyMenuColumn, compressAllColumns, fitAllColumns,
 } = useColumnWidths({
   columns: () => props.columns,
   cells: () => cells.value,
@@ -141,6 +141,8 @@ onUnmounted(() => {
       class="menu"
       :style="{ left: columnMenu.x + 'px', top: columnMenu.y + 'px' }"
     >
+      <button @click="copyMenuColumn">Copy column name</button>
+      <hr />
       <button @click="fitMenuColumn">Reset width to fit text</button>
       <button @click="defaultMenuColumn">Default width</button>
       <hr />

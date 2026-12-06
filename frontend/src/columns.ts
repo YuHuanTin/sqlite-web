@@ -23,6 +23,7 @@ export interface ColumnWidths {
   closeMenu: () => void
   fitMenuColumn: () => void
   defaultMenuColumn: () => void
+  copyMenuColumn: () => void
   compressAllColumns: () => void
   fitAllColumns: () => void
 }
@@ -130,6 +131,12 @@ export function useColumnWidths(options: ColumnWidthOptions): ColumnWidths {
     if (at) delete manual[at.column]
   }
 
+  function copyMenuColumn(): void {
+    const at = menu.value
+    closeMenu()
+    if (at) void navigator.clipboard?.writeText(at.column).catch(() => {})
+  }
+
   function compressAllColumns(): void {
     closeMenu()
     for (const name of options.columns()) manual[name] = MIN_WIDTH
@@ -205,6 +212,7 @@ export function useColumnWidths(options: ColumnWidthOptions): ColumnWidths {
     closeMenu,
     fitMenuColumn,
     defaultMenuColumn,
+    copyMenuColumn,
     compressAllColumns,
     fitAllColumns,
   }

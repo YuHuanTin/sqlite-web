@@ -368,8 +368,11 @@ table.grid .pk { font-weight: 600; }
    row has to be the number virtual.ts counts with, the widths come from the
    colgroup rather than from the cells that happen to be drawn, and the spacer
    rows that stand in for the rest are invisible. */
-/* 行内宽度是各列宽之和；min-width 让窄表格仍填满面板。 */
-table.grid.fixed { table-layout: fixed; min-width: 100%; }
+/* 行内宽度是各列宽之和；min-width 让窄表格仍填满面板。
+   collapse 会让 Chromium 的吸顶表头失效，固定布局的网格改用独立边框。 */
+table.grid.fixed { table-layout: fixed; min-width: 100%; border-collapse: separate; border-spacing: 0; }
+/* 过滤行不吸顶，避免和吸顶的标题行叠在同一位置。 */
+table.grid.fixed .filter-row th { position: static; }
 /* 列宽现在由 colgroup 决定，"fit text" 可能超过 380px，省略号应跟随实际列宽。 */
 table.grid.fixed th, table.grid.fixed td { max-width: none; }
 table.grid.fixed tbody td { height: 28px; line-height: 20px; }
